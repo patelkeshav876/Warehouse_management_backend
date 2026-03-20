@@ -8,7 +8,11 @@ dotenv.config();
 const app = express();
 
 // Middleware
-app.use(cors());
+const corsOptions = {
+  origin: 'https://niswarth-five.vercel.app',
+  credentials: true,
+};
+app.use(cors(corsOptions));
 app.use(express.json());
 
 // Database Connection with proper error handling
