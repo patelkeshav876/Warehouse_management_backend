@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>QR: 50 Entries (Downloadable)</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body { font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; background:#0f172a; color:#e6eef8; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:20px; }
+    .card { background: linear-gradient(180deg,#0b1220 0%, #071029 100%); border-radius:12px; padding:20px; width:100%; max-width:920px; box-shadow: 0 10px 30px rgba(2,6,23,0.6); }
+    h1 { margin:0 0 12px 0; font-size:20px; color:#fff; }
+    .row { display:flex; gap:16px; align-items:flex-start; }
+    .left { flex:0 0 420px; display:flex; flex-direction:column; align-items:center; gap:12px; }
+    .qr-canvas { background:white; padding:10px; border-radius:8px; }
+    .right { flex:1; min-width:0; color:#c6d2e8; }
+    textarea { width:100%; height:360px; border-radius:8px; border:1px solid rgba(255,255,255,0.06); background:#071127; color:#dbeafe; padding:10px; font-family:monospace; font-size:12px; }
+    .btn { background: linear-gradient(90deg,#ff9360,#ff7b40); color:white; border:none; padding:10px 14px; border-radius:8px; cursor:pointer; font-weight:600; }
+    .small { font-size:12px; color:#9fb0d9; }
+    .controls { display:flex; gap:8px; align-items:center; margin-top:8px; }
+    .qr-size { width:100%; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Generate QR containing 50 inward entries — scan to read data</h1>
+
+    <div class="row">
+      <div class="left">
+        <div id="qrWrap" class="qr-canvas"></div>
+        <div class="controls">
+          <label class="small">QR size</label>
+          <input id="size" class="qr-size" type="range" min="200" max="1200" value="520" />
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button id="downloadBtn" class="btn">Download PNG</button>
+          <button id="regenBtn" class="btn" style="background:linear-gradient(90deg,#6b8cff,#4a63ff)">Regenerate</button>
+        </div>
+        <div class="small">Scan the QR with your website scanner. If your scanner shows the payload text, paste it into a JSON viewer or import it into your app.</div>
+      </div>
+
+      <div class="right">
+        <div style="margin-bottom:8px;"><strong>Encoded JSON (preview)</strong></div>
+        <textarea id="jsonArea" readonly></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- QRious library from CDN (client-side) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+
+  <script>
+    // Generate 50 entries programmatically
+    function makeEntries(count = 50) {
+      const entries = [];
+      const now = new Date();
+      for (let i = 1; i <= count; i++) {
+        const id = 'E' + String(i).padStart(3, '0');
+        const sku = 'SKU-' + String(i).padStart(3, '0');
+        // random qty between 1..50 for demo
+        const qty = Math.floor(Math.random() * 50) + 1;
+        // timestamps spaced by 60s
+        const ts = new Date(now.getTime() - (count - i) * 60 * 1000).toISOString();
+        entries.push({ id, sku, type: 'inward', qty, timestamp: ts });
+      }
+      return entries;
+    }
+
+    // Create compact JSON string (minified) to save space in QR
+    function buildPayload(entries) {
+      // You can change root key to fit your scanner's parsing expectations
+      const payload = { source: 'WMS-Central', count: entries.length, entries };
+      return JSON.stringify(payload);
+    }
+
+    // init
+    const entries = makeEntries(50);
+    const payload = buildPayload(entries);
+    const jsonArea = document.getElementById('jsonArea');
+    jsonArea.value = JSON.stringify(JSON.parse(payload), null, 2); // pretty for preview
+
+    // create QR
+    let qr = new QRious({
+      value: payload,
+      size: parseInt(document.getElementById('size').value, 10),
+      level: 'Q' // error correction Q to be safe
+    });
+
+    // attach to DOM
+    const qrWrap = document.getElementById('qrWrap');
+    function renderQR() {
+      qrWrap.innerHTML = '';
+      const img = document.createElement('img');
+      img.src = qr.toDataURL();
+      img.alt = 'QR with 50 entries';
+      img.style.width = '100%';
+      img.style.height = 'auto';
+      img.style.maxWidth = '420px';
+      qrWrap.appendChild(img);
+    }
+    renderQR();
+
+    // size slider
+    const sizeSlider = document.getElementById('size');
+    sizeSlider.addEventListener('input', () => {
+      qr.size = parseInt(sizeSlider.value, 10);
+      renderQR();
+    });
+
+    // regenerate (produces new random qtys, timestamps)
+    document.getElementById('regenBtn').addEventListener('click', () => {
+      const e = makeEntries(50);
+      const p = buildPayload(e);
+      jsonArea.value = JSON.stringify(JSON.parse(p), null, 2);
+      qr.value = p;
+      renderQR();
+    });
+
+    // download PNG
+    document.getElementById('downloadBtn').addEventListener('click', () => {
+      // create a temporary canvas at the chosen size (square)
+      const size = parseInt(sizeSlider.value, 10);
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      // draw white bg to ensure scanner reads it easily
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, size, size);
+
+      // draw the QR image
+      const img = new Image();
+      img.onload = () => {
+        // center QR inside canvas
+        const pad = Math.round(size * 0.02);
+        ctx.drawImage(img, pad, pad, size - pad*2, size - pad*2);
+        // download
+        const a = document.createElement('a');
+        a.href = canvas.toDataURL('image/png');
+        a.download = 'wms_50_entries_qr.png';
+        a.click();
+      };
+      img.src = qr.toDataURL();
+    });
+  </script>
+</body>
+</html>
